@@ -42,39 +42,31 @@
 
 (def ^:private ^:dynamic *transport* nil)
 
-(defn- connection-caches []
-  {:collection @@#'conn/collection-cache
-   :named @@#'conn/named-collection-cache
-   :legacy-warned @@#'conn/legacy-warned})
-
-(defn- restore-connection-caches! [caches]
-  (reset! @#'conn/collection-cache (:collection caches))
-  (reset! @#'conn/named-collection-cache (:named caches))
-  (reset! @#'conn/legacy-warned (:legacy-warned caches)))
-
 (defn- digest-port! []
   (host/set-digest-resolver! (fn [_spec] @digest)))
 
 (defn- stub-ports [f]
-  (let [prior-t      (client/transport)
-        prior-p      (host/get-embedding-provider)
-        prior-spec   (host/get-embedding-provider-spec)
-        prior-caches (connection-caches)
-        t            (transport/->transport)]
+  (let [prior-t       (client/transport)
+        prior-p       (host/get-embedding-provider)
+        prior-spec    (host/get-embedding-provider-spec)
+        prior-factory (host/get-provider-factory)
+        prior-caches  (fixtures/connection-caches)
+        t             (transport/->transport)]
     (client/set-transport! t)
     (host/set-embedding-provider! (fixtures/->MockEmbedder dim))
+    (host/set-provider-factory! (fn [spec] (fixtures/->MockEmbedder (:dimension spec))))
     (conn/reset-collection-cache!)
     (reset! digest "sha256:aaaa")
     (digest-port!)
     (mi/instrument! {:filters [(mi/-filter-var contracted)]})
     (try
-      (binding [host/*provider-factory* (fn [spec] (fixtures/->MockEmbedder (:dimension spec)))
-                *transport* t]
+      (binding [*transport* t]
         (fixtures/with-config embedder-config (f)))
       (finally
         (mi/unstrument! {:filters [(mi/-filter-var contracted)]})
         (host/set-digest-resolver! (fn [_spec] nil))
-        (restore-connection-caches! prior-caches)
+        (host/set-provider-factory! prior-factory)
+        (fixtures/restore-connection-caches! prior-caches)
         (client/set-transport! prior-t)
         (if prior-p
           (host/set-embedding-provider! prior-p prior-spec)

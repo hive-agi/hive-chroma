@@ -21,7 +21,7 @@
   [s]
   (and s (or (str/starts-with? s "{") (str/starts-with? s "["))))
 
-(defn try-parse-json
+(defn- try-parse-json
   "Parse JSON string, return original on failure."
   [s]
   (if (json-string? s)
@@ -153,6 +153,9 @@
   (str "Type: " type "\n"
        (when-let [t (join-tags tags)] (str "Tags: " (str/replace t "," ", ") "\n"))
        "Content: " (serialize-content content)))
+
+(m/=> json-string? [:=> [:cat [:maybe :string]] :any])
+(m/=> normalize-whitespace [:=> [:cat :string] :string])
 
 (m/=> memory-to-document [:=> [:cat [:map [:content {:optional true} :any] [:type {:optional true} :any] [:tags {:optional true} [:maybe [:sequential :any]]]]] :string])
 
