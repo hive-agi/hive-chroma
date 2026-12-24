@@ -3,16 +3,16 @@
  ;; IAddon. It depends on hive-spi and never on hive-mcp, in any scope: every
  ;; host service arrives through hive-spi.vector.host-services, which the host
  ;; publishes and hive-chroma.host calls through.
- :deps {org.clojure/clojure    {:mvn/version "1.12.6"}
-        org.clojure/data.json  {:mvn/version "2.5.1"}
+ :deps {org.clojure/clojure    {:mvn/version "1.12.8"}
+        org.clojure/data.json  {:mvn/version "2.5.2"}
         com.taoensso/timbre    {:mvn/version "6.8.0"}
-        metosin/malli          {:mvn/version "0.20.2"}
+        metosin/malli          {:mvn/version "0.20.4"}
 
         ;; Raw Chroma HTTP client (BuddhiLW fork with v2 API support).
         ;; hive-chroma.client resolves it lazily, so a build without it loads
         ;; and fails at the first vendor call with a reason.
         io.github.buddhilw/clojure-chroma-client
-        {:git/tag "v0.1.0-hive" :git/sha "e575d5a"}
+        {:git/tag "v0.1.5" :git/sha "35ef33f"}
 
         ;; IMemoryStore port family, memory/lifecycle registries, the
         ;; embedding-space value layer and the backend host-services registry.
