@@ -34,15 +34,18 @@
 (defn- coll-name [coll] (if (map? coll) (:name coll) coll))
 
 (defn- clause-holds?
-  "Does metadata value V satisfy the operand OP of one where clause?"
+  "Does metadata value V satisfy the operand OP of one where clause? Every
+   value the adapter stores is a scalar, and on a scalar the server's $contains
+   matches no row and its $not_contains matches every row, both without an
+   error (measured on Chroma 1.0.0)."
   [v op]
   (if (map? op)
     (every? (fn [[o x]]
               (let [x (json-value x)]
                 (case o
                   :$in           (contains? (set (map json-value x)) v)
-                  :$contains     (and (string? v) (str/includes? v (str x)))
-                  :$not_contains (not (and (string? v) (str/includes? v (str x))))
+                  :$contains     false
+                  :$not_contains true
                   :$eq           (= v x)
                   :$ne           (not= v x)
                   (throw (ex-info "stub transport: unsupported where operator" {:op o})))))

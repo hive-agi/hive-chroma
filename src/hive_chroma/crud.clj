@@ -355,20 +355,36 @@
   [:maybe :map])
 
 (defn query-where
-  "The Chroma where clause for FILTERS: field equality for type and project,
-   $contains / $not_contains per included / excluded tag, joined by $and when
-   more than one field is constrained by tags. Pure."
-  [{:keys [type project-id project-ids tags exclude-tags]}]
-  (let [base  (cond-> {}
-                type        (assoc :type type)
-                project-ids (assoc :project-id {:$in (vec project-ids)})
-                (and project-id (not project-ids)) (assoc :project-id project-id))
-        extra (concat (map (fn [tag] {:tags {:$contains tag}}) tags)
-                      (map (fn [tag] {:tags {:$not_contains tag}}) exclude-tags))]
-    (cond
-      (seq extra) {:$and (into (mapv (fn [[k v]] {k v}) base) extra)}
-      (seq base)  base
-      :else       nil)))
+  "The Chroma metadata where clause for FILTERS: field equality for type and
+   project. Tags are not in it: they are stored as one comma-joined string, on
+   which Chroma's metadata $contains matches nothing and says nothing, so they
+   are read through `tag-document-clause` and `matches-tags?`. Pure."
+  [{:keys [type project-id project-ids]}]
+  (not-empty
+   (cond-> {}
+     type        (assoc :type type)
+     project-ids (assoc :project-id {:$in (vec project-ids)})
+     (and project-id (not project-ids)) (assoc :project-id project-id))))
+
+(defn tag-document-clause
+  "The where-document clause that narrows a read to documents naming every tag
+   of TAGS (`h/memory-to-document` writes the tags into the document), nil for
+   no tags. It only narrows: a document can name a tag in its content, or
+   inside a longer tag. `matches-tags?` decides. Pure."
+  [tags]
+  (let [clauses (mapv (fn [tag] {:$contains (str tag)}) tags)]
+    (case (count clauses)
+      0 nil
+      1 (first clauses)
+      {:$and clauses})))
+
+(defn matches-tags?
+  "True when ENTRY carries every one of :tags and none of :exclude-tags, each
+   compared as a whole tag. Pure."
+  [{:keys [tags exclude-tags]} entry]
+  (let [carried (set (:tags entry))]
+    (and (every? #(contains? carried (str %)) tags)
+         (not-any? #(contains? carried (str %)) exclude-tags))))
 
 (defn- read-rows
   "Rows of COLL matching the vendor GET-OPTS, as a Result. A collection that
@@ -386,17 +402,30 @@
   [colls get-opts]
   (mapcat #(:ok (read-rows % get-opts) []) colls))
 
+(defn- matching-entries
+  "Entries of COLL that KEEP? accepts, at least WANT of them when COLL holds
+   that many. KEEP? can drop rows the server matched, so the window grows until
+   enough are kept or COLL answers fewer rows than were asked for."
+  [coll get-opts keep? want]
+  (loop [window want]
+    (let [rows (:ok (read-rows coll (assoc get-opts :limit window)) [])
+          kept (into [] (comp (map h/metadata->entry) (filter keep?)) rows)]
+      (if (or (>= (count kept) want) (< (count rows) window))
+        kept
+        (recur (* 4 window))))))
+
 (defn query-entries
-  "Query memory entries from Chroma with filtering.
-   :exclude-tags — seq of tags to exclude via $not_contains."
-  [& {:keys [type limit include-expired?] :or {limit 100 include-expired? false} :as opts}]
+  "Query memory entries from Chroma with filtering. :tags must all be carried,
+   :exclude-tags must not, each compared as a whole tag."
+  [& {:keys [type tags limit include-expired?] :or {limit 100 include-expired? false} :as opts}]
   (emb/require-embedding!)
   (let [;; PERF: include only :metadatas — see docs/carto-tag-query-perf.md
-        rows    (rows-across (read-collections type)
-                             {:where   (query-where opts)
-                              :include #{:metadatas}
-                              :limit   (if include-expired? limit (+ limit 50))})
-        entries (map h/metadata->entry rows)
+        get-opts {:where          (query-where opts)
+                  :where-document (tag-document-clause tags)
+                  :include        #{:metadatas}}
+        want     (if include-expired? limit (+ limit 50))
+        entries  (mapcat #(matching-entries % get-opts (partial matches-tags? opts) want)
+                         (read-collections type))
         {expired true live false} (group-by #(boolean (h/expired? %)) entries)]
     (when-not include-expired?
       (evict-expired-async! (mapv :id expired)))
@@ -414,6 +443,16 @@
   [:or [:map [:ok [:sequential :map]]] [:map [:error :keyword]]])
 
 (m/=> query-where [:=> [:cat QueryFilters] Where])
+
+(def ^:private TagClause
+  "One where-document tag condition."
+  [:map {:closed true} [:$contains :string]])
+
+(m/=> tag-document-clause
+      [:=> [:cat [:maybe [:sequential :any]]]
+       [:maybe [:or TagClause [:map {:closed true} [:$and [:vector {:min 2} TagClause]]]]]])
+(m/=> matches-tags? [:=> [:cat QueryFilters [:map [:tags {:optional true} [:maybe [:sequential :any]]]]] :boolean])
+(m/=> matching-entries [:=> [:cat chroma/Coll GetOpts fn? pos-int?] [:vector Entry]])
 (m/=> read-rows [:=> [:cat chroma/Coll GetOpts] ReadResult])
 (m/=> rows-across [:=> [:cat [:sequential chroma/Coll] GetOpts] [:sequential :map]])
 (m/=> routed-collection [:=> [:cat [:maybe [:or :string :keyword]] :string] chroma/Coll])

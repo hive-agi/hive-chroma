@@ -214,6 +214,41 @@
       (is (= "non-existent-delete-id" result)))))
 
 ;; =============================================================================
+;; Test: Reading by tag
+;; =============================================================================
+
+(deftest test-query-entries-by-tag
+  (let [store! (fn [id tags content day]
+                 (chroma/index-memory-entry!
+                  (assoc (make-memory-entry :id id :tags tags :content content
+                                            :created (str "2026-01-0" day "T00:00:00Z"))
+                         :project-id "test-project")))
+        ids    (fn [& opts] (mapv :id (apply chroma/query-entries opts)))]
+    (store! "e1" ["kanban" "todo"] "a card" 1)
+    (store! "e2" ["kanban" "done"] "another card" 2)
+    (store! "e3" ["kanban-notes"] "about kanban and todo" 3)
+    (testing "newest first; neither a longer tag nor the content counts"
+      (is (= ["e2" "e1"] (ids :tags ["kanban"]))))
+    (testing "every tag must be carried"
+      (is (= ["e1"] (ids :tags ["kanban" "todo"])))
+      (is (= ["e1"] (ids :type "note" :tags ["kanban" "todo"])))
+      (is (= [] (ids :tags ["absent"]))))
+    (testing "type and project narrow together, with a tag and without one"
+      (is (= ["e2" "e1"] (ids :type "note" :project-id "test-project" :tags ["kanban"])))
+      (is (= ["e2" "e1"] (ids :type "note" :project-ids ["test-project"] :tags ["kanban"])))
+      (is (= ["e3" "e2" "e1"] (ids :type "note" :project-id "test-project")))
+      (is (= [] (ids :type "note" :project-id "another-project" :tags ["kanban"]))))
+    (testing "an excluded tag drops the entry, content that names it does not"
+      (is (= ["e1"] (ids :tags ["kanban"] :exclude-tags ["done"])))
+      (is (= ["e3" "e2"] (ids :exclude-tags ["todo"]))))))
+
+(deftest test-query-entries-reads-past-rows-that-only-look-tagged
+  (chroma/index-memory-entries!
+   (mapv #(make-memory-entry :id (format "a%02d" %) :tags ["wanted-not"]) (range 60)))
+  (chroma/index-memory-entry! (make-memory-entry :id "z" :tags ["wanted"]))
+  (is (= ["z"] (mapv :id (chroma/query-entries :tags ["wanted"] :limit 1)))))
+
+;; =============================================================================
 ;; Test: Semantic Search
 ;; =============================================================================
 
