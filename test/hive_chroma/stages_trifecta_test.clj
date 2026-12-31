@@ -44,18 +44,36 @@
   hive-chroma.crud/query-where
   {:in Filters
    :out crud/Where
-   :rel (fn [{:keys [type project-id project-ids tags exclude-tags]} out]
+   :rel (fn [{:keys [type project-id project-ids]} out]
           (let [terms (where-terms out)]
-            (and (= (nil? out) (and (nil? type) (nil? project-id) (nil? project-ids)
-                                    (empty? tags) (empty? exclude-tags)))
+            (and (= (nil? out) (and (nil? type) (nil? project-id) (nil? project-ids)))
                  (or (nil? type) (contains? terms {:type type}))
                  (if project-ids
                    (contains? terms {:project-id {:$in (vec project-ids)}})
                    (or (nil? project-id) (contains? terms {:project-id project-id})))
-                 (every? #(contains? terms {:tags {:$contains %}}) tags)
-                 (every? #(contains? terms {:tags {:$not_contains %}}) exclude-tags))))
+                 (not-any? #(contains? % :tags) terms))))
    :golden-path "test/golden/chroma/query-where.edn"
    :num-tests 200})
+
+;; =============================================================================
+;; crud: reading by tag
+;; =============================================================================
+
+(deftest tag-document-clause-names-every-tag
+  (is (nil? (crud/tag-document-clause nil)))
+  (is (nil? (crud/tag-document-clause [])))
+  (is (= {:$contains "a"} (crud/tag-document-clause ["a"])))
+  (is (= {:$and [{:$contains "a"} {:$contains "b"}]} (crud/tag-document-clause ["a" "b"]))))
+
+(deftest matches-tags-compares-whole-tags
+  (let [entry {:tags ["kanban" "todo"]}]
+    (is (true? (crud/matches-tags? {} entry)))
+    (is (true? (crud/matches-tags? {:tags ["kanban" "todo"]} entry)))
+    (is (false? (crud/matches-tags? {:tags ["kan"]} entry)) "part of a tag is not the tag")
+    (is (false? (crud/matches-tags? {:tags ["kanban" "done"]} entry)))
+    (is (false? (crud/matches-tags? {:exclude-tags ["todo"]} entry)))
+    (is (true? (crud/matches-tags? {:exclude-tags ["tod"]} entry)))
+    (is (false? (crud/matches-tags? {:tags ["a"]} {:tags nil})))))
 
 ;; =============================================================================
 ;; maintenance/repair-updates: one entry's duration/expires fix
