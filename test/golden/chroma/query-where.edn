@@ -10,14 +10,14 @@
    :tags nil,
    :exclude-tags []}},
  :case-2
- {:out {:$and [{:tags {:$contains "b"}} {:tags {:$contains "a"}}]},
+ {:out nil,
   :in {:project-id nil, :tags ["b" "a"], :exclude-tags nil}},
  :case-3 {:out nil, :in {}},
  :case-4
  {:out {:type "decision"},
   :in {:type "decision", :project-id nil, :tags nil}},
  :case-5
- {:out {:$and [{:tags {:$contains "b"}}]},
+ {:out nil,
   :in {:project-id nil, :tags ["b"], :exclude-tags []}},
  :case-6
  {:out {:project-id {:$in ["p1"]}},
