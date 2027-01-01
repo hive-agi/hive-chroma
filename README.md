@@ -1,5 +1,14 @@
 # hive-chroma
 
+<!-- hive-badges -->
+
+[![Clojars Project](https://img.shields.io/clojars/v/io.github.hive-agi/hive-chroma.svg)](https://clojars.org/io.github.hive-agi/hive-chroma)
+[![cljdoc](https://cljdoc.org/badge/io.github.hive-agi/hive-chroma)](https://cljdoc.org/d/io.github.hive-agi/hive-chroma/CURRENT)
+[![release](https://github.com/hive-agi/hive-chroma/actions/workflows/release.yml/badge.svg)](https://github.com/hive-agi/hive-chroma/actions/workflows/release.yml)
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
+
+<!-- /hive-badges -->
+
 The [Chroma](https://www.trychroma.com/) vector database as a hive-mcp backend, mounted
 as an **IAddon**, the same way hive-milvus and hive-qdrant are.
 
