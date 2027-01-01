@@ -220,8 +220,9 @@
 (deftest test-query-entries-by-tag
   (let [store! (fn [id tags content day]
                  (chroma/index-memory-entry!
-                  (make-memory-entry :id id :tags tags :content content
-                                     :created (str "2026-01-0" day "T00:00:00Z"))))
+                  (assoc (make-memory-entry :id id :tags tags :content content
+                                            :created (str "2026-01-0" day "T00:00:00Z"))
+                         :project-id "test-project")))
         ids    (fn [& opts] (mapv :id (apply chroma/query-entries opts)))]
     (store! "e1" ["kanban" "todo"] "a card" 1)
     (store! "e2" ["kanban" "done"] "another card" 2)
@@ -232,6 +233,11 @@
       (is (= ["e1"] (ids :tags ["kanban" "todo"])))
       (is (= ["e1"] (ids :type "note" :tags ["kanban" "todo"])))
       (is (= [] (ids :tags ["absent"]))))
+    (testing "type and project narrow together, with a tag and without one"
+      (is (= ["e2" "e1"] (ids :type "note" :project-id "test-project" :tags ["kanban"])))
+      (is (= ["e2" "e1"] (ids :type "note" :project-ids ["test-project"] :tags ["kanban"])))
+      (is (= ["e3" "e2" "e1"] (ids :type "note" :project-id "test-project")))
+      (is (= [] (ids :type "note" :project-id "another-project" :tags ["kanban"]))))
     (testing "an excluded tag drops the entry, content that names it does not"
       (is (= ["e1"] (ids :tags ["kanban"] :exclude-tags ["done"])))
       (is (= ["e3" "e2"] (ids :exclude-tags ["todo"]))))))
